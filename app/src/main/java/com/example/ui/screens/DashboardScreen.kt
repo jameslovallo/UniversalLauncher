@@ -2214,16 +2214,18 @@ internal fun AppsAlphabeticalList(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         // The rail is a fixed-height column of letters parked above the gesture bar.
-        // In landscape a short window cannot fit the full A–Z column, so hide it rather
-        // than letting it overflow or squeeze the app grid.
+        // In a short window it compresses the gap between letters instead of letting
+        // the final letters overflow (which made them untappable), and hides entirely
+        // in landscape when even the bare text lines cannot fit.
         val isLandscape =
             LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val letterLineHeight = with(LocalDensity.current) { 13.sp.toDp() }
-        val letterPitch = letterLineHeight + 6.dp
-        val requiredRailHeight = letterPitch * (letters.size.coerceAtLeast(1) + 5) + 8.dp
+        // Each rendered letter is ~18dp tall (font ascent/descent), not the 13sp line
+        // height, so use that when deciding whether a landscape rail can fit at all.
+        val letterLineHeight = with(LocalDensity.current) { 18.sp.toDp() }
+        val minRailHeight = letterLineHeight * letters.size.coerceAtLeast(1) + 8.dp
         val railVisible = showAlphabetRail &&
             letters.isNotEmpty() &&
-            (!isLandscape || maxHeight >= requiredRailHeight)
+            (!isLandscape || maxHeight >= minRailHeight)
 
         Row(
             modifier = Modifier.fillMaxSize()
@@ -2785,99 +2787,132 @@ private fun AlphabetRail(
     // letters the user can actually see (the column is bottom-aligned, not full height).
     var railHeight by remember { mutableIntStateOf(0) }
     var lettersHeight by remember { mutableIntStateOf(0) }
+    // A rendered letter is taller than its 13sp line height (font ascent/descent), and that
+    // real height drives the pitch between letters. Measure it instead of assuming 13sp, or
+    // the touch mapping drifts further down the alphabet the lower the letter sits.
+    var letterTextHeightPx by remember { mutableIntStateOf(0) }
     val haptics = LocalHapticFeedback.current
-
-    // Letters sit in a tightly packed column with a little breathing room between
-    // them, lifted off the bottom edge by roughly five letter heights so the rail does
-    // not collide with the gesture bar or the last row of apps.
-    val letterSpacing = 6.dp
-    val letterLineHeight = with(LocalDensity.current) { 13.sp.toDp() }
-    val letterPitch = letterLineHeight + letterSpacing
-    val bottomInset = letterPitch * 5
     val density = LocalDensity.current
-    val letterPitchPx = with(density) { letterPitch.toPx() }
-    val bottomInsetPx = with(density) { bottomInset.toPx() }
 
-    fun letterAt(y: Float): String? {
-        if (letters.isEmpty() || lettersHeight <= 0) return null
-        val bottom = (railHeight - bottomInsetPx).coerceAtLeast(lettersHeight.toFloat())
-        val top = bottom - lettersHeight
-        val local = (y - top).coerceIn(0f, lettersHeight - 1f)
-        val index = (local / letterPitchPx)
-            .toInt()
-            .coerceIn(0, letters.lastIndex)
-        return letters[index]
-    }
-
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxHeight()
             .width(36.dp)
             .onSizeChanged { railHeight = it.height }
-            .pointerInput(letters) {
-                // Press and drag are a single continuous gesture: every letter the thumb
-                // passes over is selected immediately, with no per-letter buttons.
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    down.consume()
-                    var lastReported: String? = null
+    ) {
+        val letterCount = letters.size.coerceAtLeast(1)
+        val textHeight = if (letterTextHeightPx > 0) {
+            with(density) { letterTextHeightPx.toDp() }
+        } else {
+            with(density) { 13.sp.toDp() }
+        }
 
-                    fun report(letter: String?) {
-                        if (letter == null || letter == lastReported) return
-                        lastReported = letter
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onLetterSelected(letter)
-                    }
+        // Letters sit in a tightly packed column with a little breathing room between them,
+        // lifted off the bottom edge by roughly five letter heights so the rail does not
+        // collide with the gesture bar or the last row of apps. In a short window the gap
+        // (and then the lift) shrinks so every letter stays on screen and tappable.
+        val idealSpacing = 6.dp
+        val reservePitches = 5
+        val idealPitch = textHeight + idealSpacing
+        val fittedPitch = if (maxHeight >= idealPitch * (letterCount + reservePitches).toFloat()) {
+            idealPitch
+        } else {
+            (maxHeight / (letterCount + reservePitches).toFloat()).coerceAtLeast(textHeight)
+        }
+        val letterSpacing = (fittedPitch - textHeight).coerceAtLeast(0.dp)
+        val lettersHeightDp =
+            textHeight * letterCount.toFloat() + letterSpacing * (letterCount - 1).toFloat()
+        val bottomInset = minOf(
+            fittedPitch * reservePitches.toFloat(),
+            (maxHeight - lettersHeightDp).coerceAtLeast(0.dp)
+        )
+        val letterPitchPx = with(density) { fittedPitch.toPx() }
+        val bottomInsetPx = with(density) { bottomInset.toPx() }
 
-                    report(letterAt(down.position.y))
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
-                        change.consume()
-                        report(letterAt(change.position.y))
+        fun letterAt(y: Float): String? {
+            if (letters.isEmpty() || lettersHeight <= 0) return null
+            val bottom = railHeight - bottomInsetPx
+            val top = bottom - lettersHeight
+            val local = (y - top).coerceIn(0f, lettersHeight - 1f)
+            val index = (local / letterPitchPx)
+                .toInt()
+                .coerceIn(0, letters.lastIndex)
+            return letters[index]
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(letters, letterPitchPx, bottomInsetPx) {
+                    // Press and drag are a single continuous gesture: every letter the thumb
+                    // passes over is selected immediately, with no per-letter buttons.
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        var lastReported: String? = null
+
+                        fun report(letter: String?) {
+                            if (letter == null || letter == lastReported) return
+                            lastReported = letter
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onLetterSelected(letter)
+                        }
+
+                        report(letterAt(down.position.y))
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            change.consume()
+                            report(letterAt(change.position.y))
+                        }
                     }
                 }
-            }
-            .testTag("apps_alphabet_rail"),
-        contentAlignment = Alignment.BottomCenter
-    ) {
-        Column(
-            modifier = Modifier.padding(bottom = bottomInset),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .testTag("apps_alphabet_rail"),
+            contentAlignment = Alignment.BottomCenter
         ) {
             Column(
-                modifier = Modifier.onSizeChanged { lettersHeight = it.height },
-                verticalArrangement = Arrangement.spacedBy(letterSpacing),
+                modifier = Modifier.padding(bottom = bottomInset),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                letters.forEach { letter ->
-                    if (letter == SECTION_FOLDERS) {
-                        Box(
-                            modifier = Modifier
-                                .height(letterLineHeight)
-                                .padding(horizontal = 4.dp)
-                                .testTag("alphabet_rail_letter_folders"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Folder,
-                                contentDescription = "Folders",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(11.dp)
+                Column(
+                    modifier = Modifier.onSizeChanged { lettersHeight = it.height },
+                    verticalArrangement = Arrangement.spacedBy(letterSpacing),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    letters.forEach { letter ->
+                        if (letter == SECTION_FOLDERS) {
+                            Box(
+                                modifier = Modifier
+                                    .height(textHeight)
+                                    .padding(horizontal = 4.dp)
+                                    .testTag("alphabet_rail_letter_folders"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Folder,
+                                    contentDescription = "Folders",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = letter,
+                                fontSize = 10.sp,
+                                lineHeight = 13.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .onSizeChanged {
+                                        if (letterTextHeightPx == 0 && it.height > 0) {
+                                            letterTextHeightPx = it.height
+                                        }
+                                    }
+                                    .padding(horizontal = 4.dp)
+                                    .testTag("alphabet_rail_letter_$letter")
                             )
                         }
-                    } else {
-                        Text(
-                            text = letter,
-                            fontSize = 10.sp,
-                            lineHeight = 13.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .padding(horizontal = 4.dp)
-                                .testTag("alphabet_rail_letter_$letter")
-                        )
                     }
                 }
             }
