@@ -737,13 +737,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 repository.deleteFolder(item.id)
                 if (_openFolderId.value == item.id) _openFolderId.value = null
                 if (_manageFolderId.value == item.id) _manageFolderId.value = null
+            } else if (
+                item.type == GameType.INSTALLED_APP &&
+                !item.isGame &&
+                !item.packageName.isNullOrBlank()
+            ) {
+                // Native apps in the Apps tab get the system uninstall prompt. Leave the
+                // row in place until the package-removal callback confirms the app is
+                // actually gone, so cancelling the prompt keeps the tile in the library.
+                item.packageName?.let { installedAppsManager.uninstallApp(it) }
             } else {
-                // Native apps in the Apps tab get a real uninstall prompt; shortcuts and
-                // other library entries are simply removed. Deleting records a tombstone so
-                // the app sync cannot bring the tile back on the next launch.
-                if (item.type == GameType.INSTALLED_APP && !item.isGame) {
-                    item.packageName?.let { installedAppsManager.uninstallApp(it) }
-                }
+                // Shortcuts and other library entries are removed directly. Deleting
+                // records a tombstone so the app sync cannot bring the tile back on the
+                // next launch.
                 repository.deleteGame(item.id)
             }
             if (_focusedItemId.value == item.id) {
