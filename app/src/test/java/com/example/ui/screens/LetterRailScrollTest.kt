@@ -64,9 +64,12 @@ class LetterRailScrollTest {
     fun `letter rail scrolls the text list to the selected section`() {
         val entries = buildAppListEntries(sampleApps())
         val target = entries.indexOfFirst { it is AppListEntry.Letter && it.letter == "M" }
+        val firstSectionIndex = entries.indexOfFirst { it is AppListEntry.Letter && it.letter == "A" }
         lateinit var listState: androidx.compose.foundation.lazy.LazyListState
         var selectedLetter: String? = null
         var fourInPx = 0
+        var expectedTopMarginPx = 0
+        val testHeight = 800.dp
 
         composeRule.setContent {
             MaterialTheme {
@@ -77,7 +80,12 @@ class LetterRailScrollTest {
                 fourInPx = with(LocalDensity.current) {
                     LETTER_RAIL_BOTTOM_GAP_DP.dp.toPx().roundToInt()
                 }
-                Box(modifier = Modifier.size(width = 400.dp, height = 800.dp)) {
+                expectedTopMarginPx = with(LocalDensity.current) {
+                    (testHeight - LETTER_RAIL_BOTTOM_GAP_DP.dp).coerceAtLeast(0.dp)
+                        .toPx()
+                        .roundToInt()
+                }
+                Box(modifier = Modifier.size(width = 400.dp, height = testHeight)) {
                     AppsAlphabeticalList(
                         entries = entries,
                         focusedItemId = null,
@@ -109,6 +117,13 @@ class LetterRailScrollTest {
         }
 
         composeRule.waitForIdle()
+        val initialFirstSection = listState.layoutInfo.visibleItemsInfo.firstOrNull {
+            it.index == firstSectionIndex
+        }
+        assertTrue("A section should start at the letter-rail margin", initialFirstSection != null)
+        val listTopPx = composeRule.onNodeWithTag("apps_list")
+            .fetchSemanticsNode().boundsInRoot.top.roundToInt()
+        assertEquals(expectedTopMarginPx, listTopPx + initialFirstSection!!.offset)
         composeRule.onNodeWithTag("alphabet_rail_letter_M").assertIsDisplayed()
         composeRule.onNodeWithTag("alphabet_rail_letter_M").performTouchInput {
             down(center)
@@ -124,10 +139,7 @@ class LetterRailScrollTest {
                 "visible=${listState.layoutInfo.visibleItemsInfo.map { it.index }}",
             sectionHeader != null
         )
-        assertEquals(
-            (listState.layoutInfo.viewportSize.height - fourInPx).coerceAtLeast(0),
-            sectionHeader!!.offset
-        )
+        assertEquals(expectedTopMarginPx, listTopPx + sectionHeader!!.offset)
 
         composeRule.onNodeWithTag("alphabet_rail_letter_Z").performTouchInput {
             down(center)
@@ -152,9 +164,6 @@ class LetterRailScrollTest {
         composeRule.waitForIdle()
 
         assertEquals("A", selectedLetter)
-        val firstSectionIndex = entries.indexOfFirst {
-            it is AppListEntry.Letter && it.letter == "A"
-        }
         val firstSection = listState.layoutInfo.visibleItemsInfo.firstOrNull {
             it.index == firstSectionIndex
         }
@@ -162,7 +171,7 @@ class LetterRailScrollTest {
             "A section should be visible; indices=${listState.layoutInfo.visibleItemsInfo.map { it.index }}",
             firstSection != null
         )
-        assertTrue(firstSection!!.offset < listState.layoutInfo.viewportSize.height)
+        assertEquals(expectedTopMarginPx, listTopPx + firstSection!!.offset)
     }
 
     @Test
@@ -205,9 +214,12 @@ class LetterRailScrollTest {
     fun `letter rail scrolls the icon grid to the selected section`() {
         val entries = buildAppListEntries(sampleApps())
         val target = entries.indexOfFirst { it is AppListEntry.Letter && it.letter == "M" }
+        val firstSectionIndex = entries.indexOfFirst { it is AppListEntry.Letter && it.letter == "A" }
         lateinit var gridState: LazyGridState
         var selectedLetter: String? = null
         var fourInPx = 0
+        var expectedTopMarginPx = 0
+        val testHeight = 800.dp
 
         composeRule.setContent {
             MaterialTheme {
@@ -218,7 +230,12 @@ class LetterRailScrollTest {
                 fourInPx = with(LocalDensity.current) {
                     LETTER_RAIL_BOTTOM_GAP_DP.dp.toPx().roundToInt()
                 }
-                Box(modifier = Modifier.size(width = 400.dp, height = 800.dp)) {
+                expectedTopMarginPx = with(LocalDensity.current) {
+                    (testHeight - LETTER_RAIL_BOTTOM_GAP_DP.dp).coerceAtLeast(0.dp)
+                        .toPx()
+                        .roundToInt()
+                }
+                Box(modifier = Modifier.size(width = 400.dp, height = testHeight)) {
                     AppsAlphabeticalList(
                         entries = entries,
                         focusedItemId = null,
@@ -250,6 +267,13 @@ class LetterRailScrollTest {
         }
 
         composeRule.waitForIdle()
+        val initialFirstSection = gridState.layoutInfo.visibleItemsInfo.firstOrNull {
+            it.index == firstSectionIndex
+        }
+        assertTrue("A section should start at the letter-rail margin", initialFirstSection != null)
+        val gridTopPx = composeRule.onNodeWithTag("apps_grid")
+            .fetchSemanticsNode().boundsInRoot.top.roundToInt()
+        assertEquals(expectedTopMarginPx, gridTopPx + initialFirstSection!!.offset.y)
         composeRule.onNodeWithTag("alphabet_rail_letter_M").assertIsDisplayed()
         composeRule.onNodeWithTag("alphabet_rail_letter_M").performTouchInput {
             down(center)
@@ -265,10 +289,7 @@ class LetterRailScrollTest {
                 "visible=${gridState.layoutInfo.visibleItemsInfo.map { it.index }}",
             sectionHeader != null
         )
-        assertEquals(
-            (gridState.layoutInfo.viewportSize.height - fourInPx).coerceAtLeast(0),
-            sectionHeader!!.offset.y
-        )
+        assertEquals(expectedTopMarginPx, gridTopPx + sectionHeader!!.offset.y)
 
         composeRule.onNodeWithTag("alphabet_rail_letter_Z").performTouchInput {
             down(center)
@@ -295,9 +316,6 @@ class LetterRailScrollTest {
         composeRule.waitForIdle()
 
         assertEquals("A", selectedLetter)
-        val firstSectionIndex = entries.indexOfFirst {
-            it is AppListEntry.Letter && it.letter == "A"
-        }
         val firstSection = gridState.layoutInfo.visibleItemsInfo.firstOrNull {
             it.index == firstSectionIndex
         }
@@ -305,6 +323,6 @@ class LetterRailScrollTest {
             "A section should be visible; indices=${gridState.layoutInfo.visibleItemsInfo.map { it.index }}",
             firstSection != null
         )
-        assertTrue(firstSection!!.offset.y < gridState.layoutInfo.viewportSize.height)
+        assertEquals(expectedTopMarginPx, gridTopPx + firstSection!!.offset.y)
     }
 }

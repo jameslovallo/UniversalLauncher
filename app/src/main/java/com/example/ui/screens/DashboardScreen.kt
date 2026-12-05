@@ -2247,6 +2247,12 @@ internal fun AppsAlphabeticalList(
         val railVisible = showAlphabetRail &&
             letters.isNotEmpty() &&
             (!isLandscape || maxHeight >= minRailHeight)
+        val railTopPadding = if (railVisible) {
+            (maxHeight - LETTER_RAIL_BOTTOM_GAP_DP.dp).coerceAtLeast(0.dp)
+        } else {
+            0.dp
+        }
+        val contentTopPadding = if (railVisible) 0.dp else 20.dp
 
         Row(
             modifier = Modifier.fillMaxSize()
@@ -2281,12 +2287,13 @@ internal fun AppsAlphabeticalList(
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = if (railVisible) 8.dp else 16.dp,
-                            top = 20.dp,
+                            top = contentTopPadding,
                             bottom = 20.dp + navigationBarInset
                         ),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(spacing),
                         modifier = Modifier
+                            .padding(top = railTopPadding)
                             .fillMaxSize()
                             .testTag("apps_tv_grid")
                     ) {
@@ -2388,12 +2395,13 @@ internal fun AppsAlphabeticalList(
                         contentPadding = PaddingValues(
                             start = 12.dp,
                             end = if (railVisible) 0.dp else 12.dp,
-                            top = 20.dp,
+                            top = contentTopPadding,
                             bottom = 16.dp + navigationBarInset
                         ),
                         verticalArrangement = Arrangement.spacedBy(0.dp),
                         horizontalArrangement = Arrangement.spacedBy(0.dp),
                         modifier = Modifier
+                            .padding(top = railTopPadding)
                             .fillMaxSize()
                             .testTag("apps_grid")
                     ) {
@@ -2481,13 +2489,14 @@ internal fun AppsAlphabeticalList(
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = if (railVisible) 4.dp else 16.dp,
-                        top = 20.dp,
+                        top = contentTopPadding,
                         bottom = 16.dp + navigationBarInset
                     ),
                     verticalArrangement = Arrangement.spacedBy(0.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier
                         .weight(1f)
+                        .padding(top = railTopPadding)
                         .fillMaxHeight()
                         .testTag("apps_list")
                 ) {
@@ -2570,12 +2579,13 @@ internal fun AppsAlphabeticalList(
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = if (railVisible) 4.dp else 16.dp,
-                        top = 20.dp,
+                        top = contentTopPadding,
                         bottom = 16.dp + navigationBarInset
                     ),
                     verticalArrangement = Arrangement.spacedBy(0.dp),
                     modifier = Modifier
                         .weight(1f)
+                        .padding(top = railTopPadding)
                         .fillMaxHeight()
                         .testTag("apps_list")
                 ) {
