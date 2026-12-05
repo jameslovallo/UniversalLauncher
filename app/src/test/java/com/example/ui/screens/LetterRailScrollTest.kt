@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.down
@@ -27,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.math.roundToInt
 
 /**
  * Coverage for the app-drawer letter rail: tapping a letter must scroll whichever
@@ -63,6 +65,7 @@ class LetterRailScrollTest {
         val target = entries.indexOfFirst { it is AppListEntry.Letter && it.letter == "M" }
         lateinit var listState: androidx.compose.foundation.lazy.LazyListState
         var selectedLetter: String? = null
+        var scrollMarginPx = 0
 
         composeRule.setContent {
             MaterialTheme {
@@ -70,6 +73,9 @@ class LetterRailScrollTest {
                 listState = state
                 val gridState = rememberLazyGridState()
                 val scope = rememberCoroutineScope()
+                scrollMarginPx = with(LocalDensity.current) {
+                    LETTER_RAIL_SCROLL_MARGIN_DP.dp.toPx().roundToInt()
+                }
                 Box(modifier = Modifier.size(width = 400.dp, height = 800.dp)) {
                     AppsAlphabeticalList(
                         entries = entries,
@@ -86,7 +92,15 @@ class LetterRailScrollTest {
                             val index = entries.indexOfFirst {
                                 it is AppListEntry.Letter && it.letter == letter
                             }
-                            if (index >= 0) scope.launch { state.scrollToItem(index) }
+                            if (index >= 0) scope.launch {
+                                state.scrollToItem(
+                                    index,
+                                    letterRailScrollOffset(
+                                        state.layoutInfo.viewportSize.height,
+                                        scrollMarginPx
+                                    )
+                                )
+                            }
                         }
                     )
                 }
@@ -102,7 +116,29 @@ class LetterRailScrollTest {
         composeRule.waitForIdle()
 
         assertEquals("M", selectedLetter)
-        assertEquals(target, listState.firstVisibleItemIndex)
+        val sectionHeader = listState.layoutInfo.visibleItemsInfo.first { it.index == target }
+        assertEquals(
+            listState.layoutInfo.viewportSize.height - scrollMarginPx,
+            sectionHeader.offset
+        )
+
+        composeRule.onNodeWithTag("alphabet_rail_letter_Z").performTouchInput {
+            down(center)
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("Z", selectedLetter)
+        val finalSectionIndex = entries.indexOfFirst {
+            it is AppListEntry.Letter && it.letter == "Z"
+        }
+        val finalSectionHeader = listState.layoutInfo.visibleItemsInfo.first {
+            it.index == finalSectionIndex
+        }
+        assertEquals(
+            listState.layoutInfo.viewportSize.height - scrollMarginPx,
+            finalSectionHeader.offset
+        )
     }
 
     @Test
@@ -147,6 +183,7 @@ class LetterRailScrollTest {
         val target = entries.indexOfFirst { it is AppListEntry.Letter && it.letter == "M" }
         lateinit var gridState: LazyGridState
         var selectedLetter: String? = null
+        var scrollMarginPx = 0
 
         composeRule.setContent {
             MaterialTheme {
@@ -154,6 +191,9 @@ class LetterRailScrollTest {
                 val state = rememberLazyGridState()
                 gridState = state
                 val scope = rememberCoroutineScope()
+                scrollMarginPx = with(LocalDensity.current) {
+                    LETTER_RAIL_SCROLL_MARGIN_DP.dp.toPx().roundToInt()
+                }
                 Box(modifier = Modifier.size(width = 400.dp, height = 800.dp)) {
                     AppsAlphabeticalList(
                         entries = entries,
@@ -170,7 +210,15 @@ class LetterRailScrollTest {
                             val index = entries.indexOfFirst {
                                 it is AppListEntry.Letter && it.letter == letter
                             }
-                            if (index >= 0) scope.launch { state.scrollToItem(index) }
+                            if (index >= 0) scope.launch {
+                                state.scrollToItem(
+                                    index,
+                                    letterRailScrollOffset(
+                                        state.layoutInfo.viewportSize.height,
+                                        scrollMarginPx
+                                    )
+                                )
+                            }
                         }
                     )
                 }
@@ -186,6 +234,28 @@ class LetterRailScrollTest {
         composeRule.waitForIdle()
 
         assertEquals("M", selectedLetter)
-        assertEquals(target, gridState.firstVisibleItemIndex)
+        val sectionHeader = gridState.layoutInfo.visibleItemsInfo.first { it.index == target }
+        assertEquals(
+            gridState.layoutInfo.viewportSize.height - scrollMarginPx,
+            sectionHeader.offset.y
+        )
+
+        composeRule.onNodeWithTag("alphabet_rail_letter_Z").performTouchInput {
+            down(center)
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("Z", selectedLetter)
+        val finalSectionIndex = entries.indexOfFirst {
+            it is AppListEntry.Letter && it.letter == "Z"
+        }
+        val finalSectionHeader = gridState.layoutInfo.visibleItemsInfo.first {
+            it.index == finalSectionIndex
+        }
+        assertEquals(
+            gridState.layoutInfo.viewportSize.height - scrollMarginPx,
+            finalSectionHeader.offset.y
+        )
     }
 }
