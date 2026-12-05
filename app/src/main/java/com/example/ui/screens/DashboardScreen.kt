@@ -347,8 +347,8 @@ fun DashboardScreen(
     val gamesRowState = rememberLazyListState()
     val appsListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val letterRailScrollMarginPx = with(LocalDensity.current) {
-        LETTER_RAIL_SCROLL_MARGIN_DP.dp.toPx().roundToInt()
+    val letterRailBottomGapPx = with(LocalDensity.current) {
+        LETTER_RAIL_BOTTOM_GAP_DP.dp.toPx().roundToInt()
     }
 
     // Requesters for the first item of each view. Focus is requested only after the pager
@@ -1131,7 +1131,7 @@ fun DashboardScreen(
                                                                                         index,
                                                                                         letterRailScrollOffset(
                                                                                             appsGridState.layoutInfo.viewportSize.height,
-                                                                                            letterRailScrollMarginPx
+                                                                                            letterRailBottomGapPx
                                                                                         )
                                                                                     )
                                                                                 } else {
@@ -1139,7 +1139,7 @@ fun DashboardScreen(
                                                                                         index,
                                                                                         letterRailScrollOffset(
                                                                                             appsListState.layoutInfo.viewportSize.height,
-                                                                                            letterRailScrollMarginPx
+                                                                                            letterRailBottomGapPx
                                                                                         )
                                                                                     )
                                                                                 }
@@ -2087,10 +2087,10 @@ internal sealed interface AppListEntry {
 }
 
 // Android's layout convention is 160dp per inch.
-internal const val LETTER_RAIL_SCROLL_MARGIN_DP = 4 * 160
+internal const val LETTER_RAIL_BOTTOM_GAP_DP = 4 * 160
 
-internal fun letterRailScrollOffset(viewportHeightPx: Int, bottomMarginPx: Int): Int =
-    -(viewportHeightPx - bottomMarginPx).coerceAtLeast(0)
+internal fun letterRailScrollOffset(viewportHeightPx: Int, bottomGapPx: Int): Int =
+    -(viewportHeightPx - bottomGapPx).coerceAtLeast(0)
 
 /** Flatten the sorted app list into letter/folder headers and rows. */
 internal fun buildAppListEntries(apps: List<GameItem>): List<AppListEntry> {
@@ -2247,7 +2247,6 @@ internal fun AppsAlphabeticalList(
         val railVisible = showAlphabetRail &&
             letters.isNotEmpty() &&
             (!isLandscape || maxHeight >= minRailHeight)
-        val railScrollPadding = if (railVisible) LETTER_RAIL_SCROLL_MARGIN_DP.dp else 0.dp
 
         Row(
             modifier = Modifier.fillMaxSize()
@@ -2283,7 +2282,7 @@ internal fun AppsAlphabeticalList(
                             start = 16.dp,
                             end = if (railVisible) 8.dp else 16.dp,
                             top = 20.dp,
-                            bottom = 20.dp + navigationBarInset + railScrollPadding
+                            bottom = 20.dp + navigationBarInset
                         ),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(spacing),
@@ -2390,7 +2389,7 @@ internal fun AppsAlphabeticalList(
                             start = 12.dp,
                             end = if (railVisible) 0.dp else 12.dp,
                             top = 20.dp,
-                            bottom = 16.dp + navigationBarInset + railScrollPadding
+                            bottom = 16.dp + navigationBarInset
                         ),
                         verticalArrangement = Arrangement.spacedBy(0.dp),
                         horizontalArrangement = Arrangement.spacedBy(0.dp),
@@ -2483,7 +2482,7 @@ internal fun AppsAlphabeticalList(
                         start = 16.dp,
                         end = if (railVisible) 4.dp else 16.dp,
                         top = 20.dp,
-                        bottom = 16.dp + navigationBarInset + railScrollPadding
+                        bottom = 16.dp + navigationBarInset
                     ),
                     verticalArrangement = Arrangement.spacedBy(0.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -2572,7 +2571,7 @@ internal fun AppsAlphabeticalList(
                         start = 16.dp,
                         end = if (railVisible) 4.dp else 16.dp,
                         top = 20.dp,
-                        bottom = 16.dp + navigationBarInset + railScrollPadding
+                        bottom = 16.dp + navigationBarInset
                     ),
                     verticalArrangement = Arrangement.spacedBy(0.dp),
                     modifier = Modifier
