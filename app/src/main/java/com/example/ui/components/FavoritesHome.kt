@@ -103,6 +103,7 @@ import kotlin.math.abs
 
 internal const val TV_FAVORITES_MAX_COLUMNS = 5
 internal const val TV_FAVORITES_MAX_ROWS = 3
+internal const val FAVORITES_GRID_MAX_COLUMNS = 8
 
 /**
  * Splits [itemCount] favorites into rows that are as even as possible while never exceeding
@@ -524,14 +525,13 @@ fun FavoritesHome(
                         val tileGap = spacing
                         val rowGap = 14.dp
                         val defaultPitch = tileWidth + tileGap
-                        val columns = if (configuredColumns > 0) {
-                            configuredColumns
-                        } else {
-                            maxOf(
+                        val columns = resolveFavoritesGridColumns(
+                            configuredColumns = configuredColumns,
+                            autoColumns = maxOf(
                                 4,
                                 ((maxWidth + tileGap) / defaultPitch).toInt()
                             )
-                        }
+                        )
                         val itemPitch = if (configuredColumns > 0) {
                             maxWidth / columns
                         } else {
@@ -648,6 +648,10 @@ private fun Modifier.favoriteRowDpadNavigation(
         }
     }
 }
+
+internal fun resolveFavoritesGridColumns(configuredColumns: Int, autoColumns: Int): Int =
+    (if (configuredColumns > 0) configuredColumns else autoColumns)
+        .coerceIn(1, FAVORITES_GRID_MAX_COLUMNS)
 
 /**
  * Explicit vertical D-pad handling for favorites.

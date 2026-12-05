@@ -28,4 +28,11 @@ class FavoritesRowsTest {
         assertEquals(listOf(5), balancedFavoriteRows(5, 5))
         assertEquals(emptyList<Int>(), balancedFavoriteRows(0, 5))
     }
+
+    @Test
+    fun `favorites icon grid uses at most eight columns`() {
+        assertEquals(8, resolveFavoritesGridColumns(configuredColumns = 12, autoColumns = 10))
+        assertEquals(8, resolveFavoritesGridColumns(configuredColumns = 0, autoColumns = 12))
+        assertEquals(6, resolveFavoritesGridColumns(configuredColumns = 6, autoColumns = 12))
+    }
 }
