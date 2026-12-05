@@ -1128,7 +1128,7 @@ fun DashboardScreen(
                                                                             scope.launch {
                                                                                 if (usesAppsGrid) {
                                                                                     appsGridState.scrollToItem(
-                                                                                        index,
+                                                                                        index + 1,
                                                                                         letterRailScrollOffset(
                                                                                             appsGridState.layoutInfo.viewportSize.height,
                                                                                             letterRailBottomGapPx
@@ -1136,7 +1136,7 @@ fun DashboardScreen(
                                                                                     )
                                                                                 } else {
                                                                                     appsListState.scrollToItem(
-                                                                                        index,
+                                                                                        index + 1,
                                                                                         letterRailScrollOffset(
                                                                                             appsListState.layoutInfo.viewportSize.height,
                                                                                             letterRailBottomGapPx
@@ -2206,7 +2206,8 @@ internal fun AppsAlphabeticalList(
 
     fun downNavigationModifier(
         target: SectionDownTarget?,
-        useGrid: Boolean
+        useGrid: Boolean,
+        entryIndexOffset: Int
     ): Modifier = if (target == null) {
         Modifier
     } else {
@@ -2218,9 +2219,9 @@ internal fun AppsAlphabeticalList(
                 if (!movedNow) {
                     drawerScope.launch {
                         if (useGrid) {
-                            gridState.animateScrollToItem(target.targetEntryIndex)
+                            gridState.animateScrollToItem(target.targetEntryIndex + entryIndexOffset)
                         } else {
-                            listState.animateScrollToItem(target.targetEntryIndex)
+                            listState.animateScrollToItem(target.targetEntryIndex + entryIndexOffset)
                         }
                         withFrameNanos { }
                         runCatching { requesterForId(target.targetId).requestFocus() }
@@ -2293,10 +2294,18 @@ internal fun AppsAlphabeticalList(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(spacing),
                         modifier = Modifier
-                            .padding(top = railTopPadding)
                             .fillMaxSize()
                             .testTag("apps_tv_grid")
                     ) {
+                        if (railVisible) {
+                            item(
+                                key = "letter_rail_top_padding",
+                                span = { GridItemSpan(maxLineSpan) },
+                                contentType = "letter_rail_top_padding"
+                            ) {
+                                Spacer(Modifier.height(railTopPadding))
+                            }
+                        }
                         items(
                             items = entries,
                             key = { entry ->
@@ -2360,7 +2369,11 @@ internal fun AppsAlphabeticalList(
                                                 }
                                             )
                                             .then(upToFavoritesMod)
-                                            .then(downNavigationModifier(downTargets[app.id], useGrid = true))
+                                            .then(downNavigationModifier(
+                                                downTargets[app.id],
+                                                useGrid = true,
+                                                entryIndexOffset = if (railVisible) 1 else 0
+                                            ))
                                     )
                                 }
                             }
@@ -2401,10 +2414,18 @@ internal fun AppsAlphabeticalList(
                         verticalArrangement = Arrangement.spacedBy(0.dp),
                         horizontalArrangement = Arrangement.spacedBy(0.dp),
                         modifier = Modifier
-                            .padding(top = railTopPadding)
                             .fillMaxSize()
                             .testTag("apps_grid")
                     ) {
+                        if (railVisible) {
+                            item(
+                                key = "letter_rail_top_padding",
+                                span = { GridItemSpan(maxLineSpan) },
+                                contentType = "letter_rail_top_padding"
+                            ) {
+                                Spacer(Modifier.height(railTopPadding))
+                            }
+                        }
                         items(
                             items = entries,
                             key = { entry ->
@@ -2469,7 +2490,11 @@ internal fun AppsAlphabeticalList(
                                                 }
                                             )
                                             .then(upToFavoritesMod)
-                                            .then(downNavigationModifier(downTargets[app.id], useGrid = true))
+                                            .then(downNavigationModifier(
+                                                downTargets[app.id],
+                                                useGrid = true,
+                                                entryIndexOffset = if (railVisible) 1 else 0
+                                            ))
                                     )
                                 }
                             }
@@ -2496,10 +2521,17 @@ internal fun AppsAlphabeticalList(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .padding(top = railTopPadding)
                         .fillMaxHeight()
                         .testTag("apps_list")
                 ) {
+                    if (railVisible) {
+                        item(
+                            key = "letter_rail_top_padding",
+                            contentType = "letter_rail_top_padding"
+                        ) {
+                            Spacer(Modifier.height(railTopPadding))
+                        }
+                    }
                     items(
                         items = entries,
                         key = { entry ->
@@ -2564,7 +2596,11 @@ internal fun AppsAlphabeticalList(
                                             }
                                         )
                                         .then(upToFavoritesMod)
-                                        .then(downNavigationModifier(downTargets[app.id], useGrid = true))
+                                        .then(downNavigationModifier(
+                                            downTargets[app.id],
+                                            useGrid = true,
+                                            entryIndexOffset = if (railVisible) 1 else 0
+                                        ))
                                 )
                             }
                         }
@@ -2585,10 +2621,17 @@ internal fun AppsAlphabeticalList(
                     verticalArrangement = Arrangement.spacedBy(0.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .padding(top = railTopPadding)
                         .fillMaxHeight()
                         .testTag("apps_list")
                 ) {
+                    if (railVisible) {
+                        item(
+                            key = "letter_rail_top_padding",
+                            contentType = "letter_rail_top_padding"
+                        ) {
+                            Spacer(Modifier.height(railTopPadding))
+                        }
+                    }
                     items(
                         items = entries,
                         key = { entry ->
