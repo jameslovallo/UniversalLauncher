@@ -118,6 +118,11 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("GEMINI_API_KEY")
+  // Signing values are consumed by Gradle via System.getenv, never by the
+  // app at runtime. Keep them out of BuildConfig so they aren't packaged.
+  ignoreList.add("KEYSTORE_PATH")
+  ignoreList.add("STORE_PASSWORD")
+  ignoreList.add("KEY_PASSWORD")
 }
 
 dependencies {

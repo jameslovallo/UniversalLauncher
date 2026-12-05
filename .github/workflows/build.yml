@@ -32,8 +32,23 @@ jobs:
       with:
         gradle-version: '9.3.1'
 
-    # Restore the debug keystore from the repository's base64 encoded debug keystore
-    # This guarantees consistent signing across all CI builds and avoids INSTALL_FAILED_UPDATE_INCOMPATIBLE
+    # Release builds use the same upload keystore and secret names as the other apps.
+    # Configure RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD in this
+    # repository's Actions secrets. The keystore alias must be "upload".
+    - name: Verify release signing secrets are configured
+      if: github.event_name == 'push'
+      env:
+        RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+        KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      run: |
+        if [ -z "$RELEASE_KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+          echo "::error::Missing required signing secrets (RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD). Add the shared upload keystore secrets under Repository Settings -> Secrets and variables -> Actions."
+          exit 1
+        fi
+
+    # Restore the debug keystore from the repository's base64 encoded debug keystore.
+    # Debug builds stay debug-signed; only release builds use the upload keystore.
     - name: Restore Debug Keystore
       run: |
         if [ -f "debug.keystore.base64" ]; then
@@ -42,6 +57,23 @@ jobs:
           echo "debug.keystore.base64 not found, generating fallback keystore"
           keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
         fi
+
+    # Decode the shared upload keystore and point Gradle at it. The release
+    # signingConfig reads KEYSTORE_PATH, STORE_PASSWORD, and KEY_PASSWORD.
+    - name: Decode and validate persistent release upload keystore
+      if: github.event_name == 'push'
+      env:
+        RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+        KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      run: |
+        KEYSTORE_FILE="${RUNNER_TEMP}/my-upload-key.jks"
+        printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE_FILE"
+        if ! keytool -list -keystore "$KEYSTORE_FILE" -storepass "$STORE_PASSWORD" -alias upload > /dev/null 2>&1; then
+          echo "::error::Could not unlock alias 'upload' in RELEASE_KEYSTORE_BASE64 with STORE_PASSWORD. Re-check that STORE_PASSWORD, KEY_PASSWORD, and RELEASE_KEYSTORE_BASE64 match the keystore you generated with -alias upload."
+          exit 1
+        fi
+        echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
 
     # Write build-time secrets into .env for secrets-gradle-plugin (it reads .env, not OS env vars)
     - name: Configure Build Secrets
@@ -85,19 +117,66 @@ jobs:
         echo "APP_VERSION_NAME=$NEXT_VERSION" >> "$GITHUB_ENV"
         echo "NEW_TAG=$NEW_TAG" >> "$GITHUB_ENV"
 
-    # Execute the build directly using the Gradle installed by setup-gradle
+    # Execute the build directly using the Gradle installed by setup-gradle.
+    # Release builds are signed with the shared upload keystore; pull requests
+    # only build the debug variant.
     - name: Build with Gradle
-      run: gradle -Djava.awt.headless=true assembleDebug -PappVersionName="$APP_VERSION_NAME"
+      env:
+        STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+        KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      run: |
+        if [ "${{ github.event_name }}" = "push" ]; then
+          gradle -Djava.awt.headless=true assembleDebug assembleRelease bundleRelease -PappVersionName="$APP_VERSION_NAME"
+        else
+          gradle -Djava.awt.headless=true assembleDebug -PappVersionName="$APP_VERSION_NAME"
+        fi
+
+    - name: Verify release APK signature
+      if: github.event_name == 'push'
+      run: |
+        DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
+        RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
+        APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+        "$APKSIGNER" verify --verbose --print-certs "$RELEASE_APK"
+
+        DEBUG_SHA=$("$APKSIGNER" verify --print-certs "$DEBUG_APK" | sed -n 's/.*SHA-256 digest: //p' | head -n 1)
+        RELEASE_SHA=$("$APKSIGNER" verify --print-certs "$RELEASE_APK" | sed -n 's/.*SHA-256 digest: //p' | head -n 1)
+        echo "Debug APK certificate SHA-256:   $DEBUG_SHA"
+        echo "Release APK certificate SHA-256: $RELEASE_SHA"
+
+        if [ -z "$RELEASE_SHA" ] || [ "$DEBUG_SHA" = "$RELEASE_SHA" ]; then
+          echo "::error::Release APK is not signed with the upload keystore (it matches the debug certificate)."
+          exit 1
+        fi
+
+    - name: Verify release APK is not debuggable
+      if: github.event_name == 'push'
+      run: |
+        RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
+        AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -n 1)
+        if "$AAPT2" dump badging "$RELEASE_APK" | grep -q '^application-debuggable'; then
+          echo "::error::Release APK is debuggable; publish a release build instead of a debug build."
+          exit 1
+        fi
 
     - name: Clean Build Secrets
       if: always()
       run: rm -f .env
 
-    - name: Upload Build Artifact
+    - name: Upload Debug Artifact
       uses: actions/upload-artifact@v4
       with:
         name: nexus-launcher-debug
         path: app/build/outputs/apk/debug/app-debug.apk
+
+    - name: Upload Release Artifacts
+      if: github.event_name == 'push'
+      uses: actions/upload-artifact@v4
+      with:
+        name: nexus-launcher-release
+        path: |
+          app/build/outputs/apk/release/app-release.apk
+          app/build/outputs/bundle/release/app-release.aab
 
     # Auto tag the next patch release and publish a GitHub Release on push to master/main
     - name: Create Release and Tag
@@ -111,10 +190,13 @@ jobs:
         git tag -a "$NEW_TAG" -m "Release $NEW_TAG"
         git push origin "$NEW_TAG"
 
-        APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-        RELEASE_APK="NexusLauncher-${NEW_TAG}.apk"
-        cp "$APK_PATH" "$RELEASE_APK"
+        DEBUG_APK="NexusLauncher-${NEW_TAG}-debug.apk"
+        RELEASE_APK="NexusLauncher-${NEW_TAG}-release.apk"
+        RELEASE_AAB="NexusLauncher-${NEW_TAG}-release.aab"
+        cp "app/build/outputs/apk/debug/app-debug.apk" "$DEBUG_APK"
+        cp "app/build/outputs/apk/release/app-release.apk" "$RELEASE_APK"
+        cp "app/build/outputs/bundle/release/app-release.aab" "$RELEASE_AAB"
 
-        gh release create "$NEW_TAG" "$RELEASE_APK" \
+        gh release create "$NEW_TAG" "$RELEASE_APK" "$RELEASE_AAB" "$DEBUG_APK" \
           --title "Nexus Launcher $NEW_TAG" \
-          --notes "Automatic release $NEW_TAG built from commit $(git rev-parse --short HEAD)."
+          --notes "Automatic release $NEW_TAG built from commit $(git rev-parse --short HEAD). The release APK and AAB are signed with the shared upload keystore; the debug APK remains debug-signed."
